@@ -5,9 +5,13 @@
 ## 目录结构
 
 ```text
-configs/my.config              # 机型与插件配置（star_sg350h / zte_f7005mv3 / zte_g7615 + 6 个插件）
-.github/workflows/build-zwrt.yml  # GitHub Actions 编译并发布到 Releases（含 ccache 加速）
+configs/star_sg350h.config       # STAR SG350H
+configs/zte_f7005mv3.config      # ZTE F7005MV3
+configs/zte_g7615.config         # ZTE G7615
+.github/workflows/build-zwrt.yml # GitHub Actions：三机型矩阵并行编译 + 汇总发布 Release（含 ccache）
 ```
+
+> OpenWrt 的 `CONFIG_TARGET_zte_zx279133_DEVICE_*` 是单选项，一份 `.config` 只能选一个机型，因此每个机型单独一份配置，由工作流矩阵并行编译后合并发布。
 
 ## 已启用的插件
 
@@ -22,13 +26,24 @@ configs/my.config              # 机型与插件配置（star_sg350h / zte_f7005
 
 ## 触发编译
 
-- 推送到 `configs/` 或 `.github/workflows/build-zwrt.yml` 时自动触发；
-- 或在 **Actions → Build ZWRT Firmware → Run workflow** 手动触发（可传入 `config_file`、`enable_ccache`、`all_kmods`）。
+- 修改并推送 `configs/` 或 `.github/workflows/build-zwrt.yml` 时自动触发；
+- 或在 **Actions → Build ZWRT Firmware → Run workflow** 手动触发：
+  - `devices`：`all`（默认，三机型）或单个机型；
+  - `enable_ccache`：是否启用 ccache + dl 缓存（默认开启）；
+  - `all_kmods`：是否额外编译全部 kmod（默认关闭）。
 
-编译完成后固件（`squashfs-sysupgrade.bin` / `initramfs.itb` / `sha256sums` / `.manifest` 等）发布到本仓库 **Releases**，标签形如 `zwrt-YYYYMMDD-<sha>`。
+每个机型 Job 在 `Apply .config` 之后有一步 `Verify requested device & packages`，会校验机型与 6 个插件确实被 `defconfig` 保留，缺失时提前失败而不是等编译结束。
+
+## 产物（Releases）
+
+标签形如 `zwrt-YYYYMMDD-<fxfall/ZWRT sha>`，包含：
+
+- 各机型固件镜像（文件名自带机型，如 `*-star_sg350h-squashfs-sysupgrade.bin`、`*-initramfs.itb`）；
+- 合并后的 `sha256sums`；
+- `<机型>.manifest`、`<机型>-config.buildinfo`、`<机型>-feeds.buildinfo`、`<机型>-version.buildinfo`、`profiles.json`。
+
+> 说明：`ZTE G7615` 上游当前仅产出 `initramfs.itb`；`F7005MV3` 视上游状态产出对应镜像。
 
 ## 在线升级（OTA）
 
-路由器 LuCI 中打开 `luci-app-fwupdate`，将目标仓库设置为 `warmJN/my-zwrt-build`，之后每次发布新 Release 即可在网页端一键检测升级。
-
-> 说明：`luci-theme-design`、`luci-app-zte-sqm` 等属于 ZWRT 机型默认装配；`ZTE G7615` 目前上游仅产出 `initramfs.itb`。
+路由器 LuCI 中打开 `luci-app-fwupdate`，把固件仓库设置为 `warmJN/my-zwrt-build`，之后每次发布新 Release 即可在网页端检测并升级。
